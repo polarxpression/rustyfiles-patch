@@ -1,0 +1,1360 @@
+diff --git a/crates/rf-app/src/dock/control.rs b/crates/rf-app/src/dock/control.rs
+index 005a0bcb40bceccf3320d34bbe03e85ffc94d0b0..a5555630d78bc9ba5bac962533324ea5451c6d53 100644
+--- a/crates/rf-app/src/dock/control.rs
++++ b/crates/rf-app/src/dock/control.rs
+@@ -139,6 +139,8 @@ pub struct Keys {
+     pub weather_location: bool,
+     /// Show the dock's weather temperature in Fahrenheit instead of Celsius (issue 3632).
+     pub weather_fahrenheit: bool,
++    /// The weather bubble: the switch, what it shows, what its menu hides.
++    pub weather_bubble: (bool, Vec<String>, Vec<String>),
+     /// Frost, tint, refraction, saturation.
+     pub look: [u8; 4],
+     pub magnify: crate::settings::DockMagnify,
+@@ -297,6 +299,7 @@ impl Keys {
+             city: s.dock_weather_city.trim().to_string(),
+             weather_location: s.dock_weather_location,
+             weather_fahrenheit: s.dock_weather_fahrenheit,
++            weather_bubble: (s.dock_weather_bubble, s.dock_weather_bubble_fields.clone(), s.dock_weather_menu_hidden.clone()),
+             look: [s.hg_frost, s.hg_tint, s.hg_refraction, s.hg_saturation],
+             magnify: s.dock_magnify,
+             animations: s.animations,
+@@ -613,6 +616,8 @@ pub struct MenuSettings {
+     hide_recycle_bin: bool,
+     hide_downloads: bool,
+     show_task_manager: bool,
++    weather_fields: Vec<String>,
++    weather_menu_hidden: Vec<String>,
+ }
+ 
+ impl MenuSettings {
+@@ -631,6 +636,8 @@ impl MenuSettings {
+             hide_recycle_bin: s.dock_hide_recycle_bin,
+             hide_downloads: s.dock_hide_downloads,
+             show_task_manager: s.dock_show_task_manager,
++            weather_fields: s.dock_weather_bubble_fields.clone(),
++            weather_menu_hidden: s.dock_weather_menu_hidden.clone(),
+         }
+     }
+ 
+@@ -648,6 +655,8 @@ impl MenuSettings {
+         s.dock_hide_recycle_bin = self.hide_recycle_bin;
+         s.dock_hide_downloads = self.hide_downloads;
+         s.dock_show_task_manager = self.show_task_manager;
++        s.dock_weather_bubble_fields = self.weather_fields;
++        s.dock_weather_menu_hidden = self.weather_menu_hidden;
+     }
+ 
+     pub fn encode(&self) -> String {
+@@ -754,7 +763,7 @@ mod tests {
+     }
+ 
+     fn keys(reserve: bool, city: &str) -> Keys {
+-        Keys { reserve, position: crate::settings::DockPosition::Bottom, city: city.into(), weather_location: false, weather_fahrenheit: false, look: [52, 50, 67, 62], magnify: crate::settings::DockMagnify::Full, animations: crate::settings::AnimPref::System, own_start: true, emoji_panel: false, emoji_panel_stay_open: false, emoji_look: None, shell_clip_panel: false, clip_keep_pins: false, own_control_centre: true, volume_mixer: false, own_calendar: true, calendar_weeks: false, own_notifications: true, status: Default::default(), side_tall: false, side_same: true, side_size: 100, other_same: true, other_size: 100, tray_compact: false, tray_two_rows: false, tray_chevron_left: false, tray_all_icons: false, show_desktop: false, clock_seconds: false, start_logo_round: false, battery_level: false, battery_block: false, network_speed: false, labels: false, pins_left: false, apps_left: false, left_centre: None, merge_left: false, seasonal: false, hover_previews: true, hyperisland: false, app_menu: true, app_menu_hidden: Vec::new(), middle_click_close: false, gap_menu: false, gap_click_at_once: false, thin_when_maximized: true, compact_when_thin: false, window_titles: false, maximized_backdrop: crate::settings::DockMaximizedBackdrop::Off, backdrop_always: false, unified: false, app_theme: None, start_recommended: true, power_skip_confirmation: false, start_app_overview: false, start_grow: true, start_size: 100, size: Default::default(), all_monitors: true, apps_where: crate::settings::DockAppsWhere::All, middle_shape: (false, false, false, String::new(), false, false, false), task_manager: (false, String::new()), shell: [false; 6], desktop_only: false, corner_radius: 24, edge_gap: 4, icon_gap: 10, preview_size: 100, preview_close_ms: 300, desktop_live_wallpaper: false, cursor_blur: (false, rf_win::cursor_blur::Params::default().opacity, rf_win::cursor_blur::Params::default().length, rf_win::cursor_blur::Params::default().min_speed, rf_win::cursor_blur::Params::default().hide, false), icon_shadow: false, keep_thin_on_hover: false, thin_when_idle: false, middle_low: false, window_title_size: crate::settings::DOCK_WINDOW_TITLE_SIZE, clock_hide_date: false, text_color: String::new(), active_accent: false, hide_volume_popup: false, font: None, pins_main_only: false, app_icon: None, all_desktops: false, preview_controls: false }
++        Keys { reserve, position: crate::settings::DockPosition::Bottom, city: city.into(), weather_location: false, weather_bubble: (false, vec!["condition".into()], Vec::new()), weather_fahrenheit: false, look: [52, 50, 67, 62], magnify: crate::settings::DockMagnify::Full, animations: crate::settings::AnimPref::System, own_start: true, emoji_panel: false, emoji_panel_stay_open: false, emoji_look: None, shell_clip_panel: false, clip_keep_pins: false, own_control_centre: true, volume_mixer: false, own_calendar: true, calendar_weeks: false, own_notifications: true, status: Default::default(), side_tall: false, side_same: true, side_size: 100, other_same: true, other_size: 100, tray_compact: false, tray_two_rows: false, tray_chevron_left: false, tray_all_icons: false, show_desktop: false, clock_seconds: false, start_logo_round: false, battery_level: false, battery_block: false, network_speed: false, labels: false, pins_left: false, apps_left: false, left_centre: None, merge_left: false, seasonal: false, hover_previews: true, hyperisland: false, app_menu: true, app_menu_hidden: Vec::new(), middle_click_close: false, gap_menu: false, gap_click_at_once: false, thin_when_maximized: true, compact_when_thin: false, window_titles: false, maximized_backdrop: crate::settings::DockMaximizedBackdrop::Off, backdrop_always: false, unified: false, app_theme: None, start_recommended: true, power_skip_confirmation: false, start_app_overview: false, start_grow: true, start_size: 100, size: Default::default(), all_monitors: true, apps_where: crate::settings::DockAppsWhere::All, middle_shape: (false, false, false, String::new(), false, false, false), task_manager: (false, String::new()), shell: [false; 6], desktop_only: false, corner_radius: 24, edge_gap: 4, icon_gap: 10, preview_size: 100, preview_close_ms: 300, desktop_live_wallpaper: false, cursor_blur: (false, rf_win::cursor_blur::Params::default().opacity, rf_win::cursor_blur::Params::default().length, rf_win::cursor_blur::Params::default().min_speed, rf_win::cursor_blur::Params::default().hide, false), icon_shadow: false, keep_thin_on_hover: false, thin_when_idle: false, middle_low: false, window_title_size: crate::settings::DOCK_WINDOW_TITLE_SIZE, clock_hide_date: false, text_color: String::new(), active_accent: false, hide_volume_popup: false, font: None, pins_main_only: false, app_icon: None, all_desktops: false, preview_controls: false }
+     }
+ 
+     #[test]
+diff --git a/crates/rf-app/src/dock/host.rs b/crates/rf-app/src/dock/host.rs
+index 2250a2b5daf631277315d1d7e01276a3ed2504ab..c847c09ec0d4296b19797a63906350fad6a35d38 100644
+--- a/crates/rf-app/src/dock/host.rs
++++ b/crates/rf-app/src/dock/host.rs
+@@ -117,6 +117,8 @@ pub struct Prefs {
+     pub pins_main_only: bool,
+     /// The bottom dock's apps beside Start and search instead of in the middle (issue 2004).
+     pub apps_left: bool,
++    /// The weather in a bubble of its own (`weather_bubble.rs`).
++    pub weather_bubble: bool,
+     /// The space between the bottom dock's left island and the apps when the two stand side by side: centred together (issue 971),
+     /// or with `apps_left` (issue 3158). `None`: the centred Dock.
+     pub left_centre: Option<u8>,
+@@ -183,6 +185,8 @@ impl Prefs {
+         let app_theme = follows_app_theme(s);
+         // (the pop-ups above the icons leave room for the icon's growth: only as much as this setting lets it grow)
+         rf_win::dock::preview::set_magnify_peak(s.dock_hover().strength().peak());
++        // the weather bubble has the left corner to itself: Start and search stand in their own island beside the apps
++        let bubble = super::weather_bubble::wanted(s);
+         Prefs {
+             desktop_only: s.desktop_only,
+             reserve: s.dock_reserve,
+@@ -199,13 +203,14 @@ impl Prefs {
+             pins_left: s.dock_pins_left,
+             pins_main_only: s.dock_pins_main_only,
+             all_desktops: s.dock_all_desktops,
+-            apps_left: s.dock_apps_left,
++            weather_bubble: s.dock_weather_bubble,
++            apps_left: s.dock_apps_left && !bubble,
+             // (the space also counts with the apps on the left, which stand beside Start too: issue 3158)
+-            left_centre: (s.dock_left_centre || s.dock_apps_left).then_some(s.dock_left_centre_space),
++            left_centre: (s.dock_left_centre || s.dock_apps_left || bubble).then_some(s.dock_left_centre_space),
+             unified: s.dock_unified,
+             // One island merges Start/search into the main island automatically so icons share magnification;
+             // Always one bar keeps its existing layout (issue 1939).
+-            merge_left: (s.dock_merge_left || s.dock_unified) && !(s.dock_backdrop_always && !s.dock_unified),
++            merge_left: (s.dock_merge_left || s.dock_unified) && !(s.dock_backdrop_always && !s.dock_unified) && !bubble,
+             side_tall: s.dock_side_tall,
+             side_same: s.dock_side_same,
+             side_size: s.dock_side_size,
+@@ -343,7 +348,7 @@ pub fn changes(old: &Prefs, new: &Prefs) -> Changes {
+         side: old.side_tall != new.side_tall || old.radius != new.radius || old.edge_gap != new.edge_gap || old.position != new.position || old.apps_left != new.apps_left || old.left_centre != new.left_centre || old.one_bar() != new.one_bar(),
+         side_size: old.side_same != new.side_same || old.side_size != new.side_size,
+         status: old.status != new.status || old.position != new.position,
+-        search: old.search != new.search || old.start_main_only != new.start_main_only || old.position != new.position,
++        search: old.search != new.search || old.start_main_only != new.start_main_only || old.position != new.position || old.weather_bubble != new.weather_bubble,
+         autohide: old.autohide != new.autohide,
+         opaque: old.effective_plain() != new.effective_plain(),
+         magnify: old.magnify != new.magnify,
+@@ -3084,6 +3089,8 @@ fn autohide_step(cx: &mut App) -> bool {
+         || super::app_menu::is_open(cx)
+         || super::island_menu::is_open(cx)
+         || super::sys_menu::is_open(cx)
++        || super::weather_bubble::is_open(cx)
++        || super::weather_bubble::contains(x, y, cx)
+         || super::hover_preview::is_shown(cx);
+     let wanting = rf_win::dock::attention::any_wanting();
+     let for_windows = cx.try_global::<Settings>().is_some_and(|s| s.dock_autohide_windows);
+@@ -3276,7 +3283,7 @@ fn slide_ends_hidden(sliding: bool, tucked: bool) -> bool {
+ /// window preview. Over a full-screen program that keeps the dock up ([`end_peek`], the `Fullscreen` event): the panels were missing
+ /// here, and opening the tray or Start over a borderless game took the dock and the panel down at once (issue 4790).
+ fn ours_open(cx: &App) -> bool {
+-    super::panel::is_open(cx) || super::app_menu::is_open(cx) || super::island_menu::is_open(cx) || super::sys_menu::is_open(cx) || super::hover_preview::is_shown(cx)
++    super::panel::is_open(cx) || super::app_menu::is_open(cx) || super::island_menu::is_open(cx) || super::sys_menu::is_open(cx) || super::weather_bubble::is_open(cx) || super::hover_preview::is_shown(cx)
+ }
+ 
+ fn hidden_for_fullscreen(told: bool, peek_until: Option<Instant>, now: Instant) -> bool {
+@@ -4567,7 +4574,7 @@ mod tests {
+     }
+ 
+     fn prefs(reserve: bool, city: &str) -> Prefs {
+-        Prefs { desktop_only: false, reserve, maximized_backdrop: Default::default(), backdrop_always: false, hide_maximized: false, position: rf_win::dock::layout::DockEdge::Bottom, city: city.into(), location: false, fahrenheit: false, size: Default::default(), all_monitors: true, apps_where: crate::settings::DockAppsWhere::All, pins_left: false, apps_left: false, left_centre: None, side_tall: false, side_same: true, side_size: 100, other_same: true, other_size: 100, status: Default::default(), search: Default::default(), start_main_only: false, autohide: false, opaque: false, window_titles: false, opacity: None, app_theme: false, theme_solid: false, popup_no_glass: false, radius: 24, edge_gap: 4, icon_gap: 10, magnify: crate::settings::DockMagnify::Full, text_color: None, active_accent: false, weather_colors: false, font: None, pins_main_only: false, app_icon: None, all_desktops: false, unified: false, merge_left: false }
++        Prefs { desktop_only: false, reserve, maximized_backdrop: Default::default(), backdrop_always: false, hide_maximized: false, position: rf_win::dock::layout::DockEdge::Bottom, city: city.into(), location: false, weather_bubble: false, fahrenheit: false, size: Default::default(), all_monitors: true, apps_where: crate::settings::DockAppsWhere::All, pins_left: false, apps_left: false, left_centre: None, side_tall: false, side_same: true, side_size: 100, other_same: true, other_size: 100, status: Default::default(), search: Default::default(), start_main_only: false, autohide: false, opaque: false, window_titles: false, opacity: None, app_theme: false, theme_solid: false, popup_no_glass: false, radius: 24, edge_gap: 4, icon_gap: 10, magnify: crate::settings::DockMagnify::Full, text_color: None, active_accent: false, weather_colors: false, font: None, pins_main_only: false, app_icon: None, all_desktops: false, unified: false, merge_left: false }
+     }
+ 
+     fn monitor(rect: Rect, work: Rect) -> rf_win::dock::MonitorInfo {
+diff --git a/crates/rf-app/src/dock/left.rs b/crates/rf-app/src/dock/left.rs
+index 4c44829cf9e3edb35d21bca5f7dd7270140469fd..d006a7ea6d1d140f41b0ccd824e3821f15477fe6 100644
+--- a/crates/rf-app/src/dock/left.rs
++++ b/crates/rf-app/src/dock/left.rs
+@@ -38,6 +38,10 @@ pub struct LeftIsland {
+     /// Show the temperature in Fahrenheit instead of Celsius (issue 3632).
+     fahrenheit: bool,
+     weather: Option<Observation>,
++    /// The rest of the same forecast, for the weather bubble's menu.
++    details: Option<rf_win::weather::Details>,
++    /// The weather stands in its own bubble (`weather_bubble.rs`), not on this island.
++    detached: bool,
+     /// The display has room for the condition line under the temperature (see `plan::condition_line_fits`); on a narrow display it is
+     /// the first thing to go.
+     condition_room: bool,
+@@ -165,6 +169,8 @@ impl LeftIsland {
+             location: false,
+             fahrenheit: cx.try_global::<crate::settings::Settings>().is_some_and(|s| s.dock_weather_fahrenheit),
+             weather: None,
++            details: None,
++            detached: false,
+             condition_room: true,
+             weather_gen: 0,
+             reported: if mon.is_home() { plan::left_width(None) } else { plan::left_width_secondary(content.search) },
+@@ -284,7 +290,7 @@ impl LeftIsland {
+             // (no weather here: it is the primary monitor's)
+             return plan::left_width_secondary(self.search);
+         }
+-        let temp = self.weather.map(|o| o.text_in(self.fahrenheit));
++        let temp = self.island_weather().map(|o| o.text_in(self.fahrenheit));
+         plan::left_width_lines(temp.as_deref(), self.condition_text())
+     }
+ 
+@@ -491,9 +497,22 @@ impl LeftIsland {
+         down
+     }
+ 
++    /// The weather this island itself draws.
++    fn island_weather(&self) -> Option<Observation> {
++        self.weather.filter(|_| !self.detached)
++    }
++
++    /// What the weather bubble shows: only the home dock's island has it.
++    pub(super) fn bubble_data(&self) -> Option<(Observation, Option<rf_win::weather::Details>, Rc<RefCell<IslandGlass>>)> {
++        if !self.mon.is_home() {
++            return None;
++        }
++        Some((self.weather?, self.details.clone(), self.glass.clone()))
++    }
++
+     /// The condition in words, when there is weather and the display has room for the line.
+     fn condition_text(&self) -> Option<&'static str> {
+-        self.weather.filter(|_| self.condition_room).and_then(|o| weather_text::code_label(o.code))
++        self.island_weather().filter(|_| self.condition_room).and_then(|o| weather_text::code_label(o.code))
+     }
+ 
+     /// Works out whether the display has room for the condition line (told by the host's last layout). True when that changed, so the
+@@ -661,7 +680,7 @@ impl LeftIsland {
+     }
+ 
+     fn auto_length(&self, cx: &App) -> f32 {
+-        let temp = self.weather.map(|o| o.text_in(self.fahrenheit));
++        let temp = self.island_weather().map(|o| o.text_in(self.fahrenheit));
+         plan::left_length(self.mon.is_home(), self.search, super::host::vertical(cx), super::host::leading_is_merged(self.mon, cx), temp.as_deref(), self.condition_text())
+             + pins_extra(self.pins_n)
+     }
+@@ -670,6 +689,9 @@ impl LeftIsland {
+         // (the host counts the launchers in what this island wants, so on a narrow monitor the search gives way before the middle
+         // island is squeezed: issue 3072)
+         super::host::set_left_pins(self.mon, self.pins_n, cx);
++        // (only the home dock has a bubble: another monitor's island keeps its weather)
++        self.detached = self.mon.is_home() && super::weather_bubble::detached(cx);
++        super::weather_bubble::ensure(cx);
+         self.sync_room(cx);
+         let wanted = self.wanted_length(cx);
+         if let Some(w) = width_to_report(self.reported, wanted) {
+@@ -708,6 +730,7 @@ impl LeftIsland {
+         self.city = city.clone();
+         self.location = location;
+         self.weather = None;
++        self.details = None;
+         self.report_width(cx);
+         cx.notify();
+         if city.is_empty() && !location {
+@@ -734,6 +757,7 @@ impl LeftIsland {
+                     })
+                     .await;
+                 feed = back;
++                let details = feed.details().cloned();
+                 failures = if matches!(outcome, Outcome::Failed) { failures + 1 } else { 0 };
+                 let observation = outcome.observation();
+                 let keep = plan::keeps_last_reading(location, &outcome, good_at.map(|t| t.elapsed()));
+@@ -747,6 +771,7 @@ impl LeftIsland {
+                     // a miss of the position-based weather leaves the last reading (and the island's width) as it is
+                     if !keep {
+                         me.weather = observation;
++                        me.details = details;
+                         me.report_width(cx);
+                         cx.notify();
+                     }
+@@ -775,7 +800,7 @@ fn width_to_report(reported: f32, wanted: f32) -> Option<f32> {
+ 
+ /// Natural colour for each weather icon (warm golden sun, luminous lunar moon, cool rain/snow),
+ /// tuned for legibility on both dark and light glass surfaces.
+-fn weather_icon_color(p: WeatherPicture, dark: bool) -> Hsla {
++pub(super) fn weather_icon_color(p: WeatherPicture, dark: bool) -> Hsla {
+     let hex = match (p, dark) {
+         (WeatherPicture::Sun, true) => 0xFBBF24,
+         (WeatherPicture::Sun, false) => 0xD97706,
+@@ -799,7 +824,7 @@ fn weather_icon_color(p: WeatherPicture, dark: bool) -> Hsla {
+ 
+ /// Temperature-appropriate colour (freezing icy blue → cold blue → cool teal → mild green →
+ /// warm amber → hot orange → extreme red-orange), tuned for dark and light glass surfaces.
+-fn temperature_color(temp_c: f32, dark: bool) -> Hsla {
++pub(super) fn temperature_color(temp_c: f32, dark: bool) -> Hsla {
+     let hex = if !temp_c.is_finite() {
+         if dark { 0xE2E8F0 } else { 0x334155 }
+     } else if temp_c <= 0.0 {
+@@ -820,7 +845,7 @@ fn temperature_color(temp_c: f32, dark: bool) -> Hsla {
+     rgb(hex).into()
+ }
+ 
+-fn picture_icon(p: WeatherPicture) -> L {
++pub(super) fn picture_icon(p: WeatherPicture) -> L {
+     match p {
+         WeatherPicture::Sun => L::Sun,
+         WeatherPicture::Moon => L::Moon,
+@@ -950,6 +975,7 @@ impl Render for LeftIsland {
+         // a layout that changed the display's room (a monitor, a size) may take the condition line away or give it back: the width is
+         // reported again from a task, never from inside this render
+         if self.sync_room(cx) | self.sync_content(cx)
++            || self.detached != (self.mon.is_home() && super::weather_bubble::detached(cx))
+             || super::host::left_width_on(self.mon, cx).and_then(|w| width_to_report(w, self.wanted_length(cx))).is_some() {
+             cx.spawn(async move |this, cx| {
+                 let _ = this.update(cx, |me, cx| me.report_width(cx));
+@@ -1144,7 +1170,7 @@ impl Render for LeftIsland {
+         let words = if vertical { None } else { self.condition_text() };
+         let dark_glass = pal.mix < 0.5;
+         let weather_colors = cx.try_global::<crate::settings::Settings>().is_some_and(|s| s.dock_weather_colors);
+-        let weather = self.weather.map(|o| {
++        let weather = self.island_weather().map(|o| {
+             // the text column is exactly as wide as the plan says (the island's width is the sum), whatever the real font makes of the
+             // words: a longer one is cut with an ellipsis inside the column and never pushes into the search field
+             let temp = o.text_in(self.fahrenheit);
+diff --git a/crates/rf-app/src/dock/mod.rs b/crates/rf-app/src/dock/mod.rs
+index bd9f3e7cdcc70a4012c1c6b3d3b0dc670f822d02..1f3191150e86cf7384a95cdd8393d1709f45404c 100644
+--- a/crates/rf-app/src/dock/mod.rs
++++ b/crates/rf-app/src/dock/mod.rs
+@@ -114,6 +114,7 @@ mod tray_strip;
+ mod tray_tip;
+ // the weather's condition in words, and Settings' card for the weather from the PC's position
+ pub(crate) mod weather_card;
++mod weather_bubble;
+ mod weather_text;
+ 
+ use futures::channel::mpsc::UnboundedReceiver;
+diff --git a/crates/rf-app/src/dock/panel.rs b/crates/rf-app/src/dock/panel.rs
+index 400f19ac8abf9f6e3769d6c4ad83ecd7b7519e36..d5db985eb07166948e573a6811cd680237eb34b1 100644
+--- a/crates/rf-app/src/dock/panel.rs
++++ b/crates/rf-app/src/dock/panel.rs
+@@ -1196,6 +1196,7 @@ pub fn shutdown(cx: &mut App) {
+     super::app_menu::shutdown(cx);
+     super::island_menu::shutdown(cx);
+     super::sys_menu::shutdown(cx);
++    super::weather_bubble::shutdown(cx);
+     super::hover_preview::shutdown(cx);
+     super::tray_tip::shutdown(cx);
+     super::tray_strip::shutdown(cx);
+@@ -1237,6 +1238,7 @@ pub fn only_panels_left(cx: &App) -> bool {
+     mine.extend(super::app_menu::window_ids(cx));
+     mine.extend(super::island_menu::window_ids(cx));
+     mine.extend(super::sys_menu::window_ids(cx));
++    mine.extend(super::weather_bubble::window_ids(cx));
+     mine.extend(super::hover_preview::window_ids(cx));
+     mine.extend(super::tray_tip::window_ids(cx));
+     mine.extend(super::lang_hint::window_ids(cx));
+diff --git a/crates/rf-app/src/dock/weather_bubble.rs b/crates/rf-app/src/dock/weather_bubble.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3e4246936d7ee74e4eb7fe2aff987eb22c45a29b
+--- /dev/null
++++ b/crates/rf-app/src/dock/weather_bubble.rs
+@@ -0,0 +1,748 @@
++//! The weather as a bubble of its own at the bottom Dock's left corner (`Settings::dock_weather_bubble`). A click grows its glass
++//! upwards into the forecast, as the islands grow into their panels, and "Customize" there chooses what the bubble and the menu show.
++//!
++//! ONE window for both: closed it is the bubble's size; open it is the menu's size and the glass is a shape inside it that animates
++//! (`rf_win::glass::set_options`). The weather itself is the home left island's (`LeftIsland::bubble_data`): nothing is asked twice.
++
++use std::cell::RefCell;
++use std::rc::Rc;
++use std::time::{Duration, Instant};
++
++use rf_ui::{Icon, IconName as L};
++use gpui::*;
++use rf_ui::{FluentBuilder as _, h_flex, v_flex};
++use rf_win::dock::layout::{self, DockEdge, Rect};
++use rf_win::dock::panel::{self as geo, CloseCause};
++use rf_win::weather::{Details, Observation, temperature_text};
++
++use super::backdrop::IslandGlass;
++use super::host::{self, Kind, MonId};
++use super::{plan, popup_win, weather_text};
++use crate::glass_watch::{self, PopupGlass};
++use crate::settings::{self, Settings};
++use crate::t;
++
++const WATCH_EVERY: Duration = Duration::from_millis(50);
++const GROW_MS: u32 = 240;
++/// Dock units.
++const MENU_W: f32 = 320.0;
++const PAD: f32 = 14.0;
++const GAP: f32 = 10.0;
++const HEADER_H: f32 = 56.0;
++const HOURS_H: f32 = 76.0;
++const STAT_H: f32 = 40.0;
++const DAY_H: f32 = 28.0;
++const CHOICE_H: f32 = 30.0;
++/// The most extras the bubble carries beside the temperature.
++const BUBBLE_MAX: usize = 3;
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Item {
++    Condition,
++    Feels,
++    HighLow,
++    Rain,
++    Wind,
++    Humidity,
++    Sun,
++    Hourly,
++    Daily,
++}
++
++impl Item {
++    pub const ALL: [Item; 9] = [Item::Condition, Item::Feels, Item::HighLow, Item::Rain, Item::Wind, Item::Humidity, Item::Sun, Item::Hourly, Item::Daily];
++
++    pub fn key(self) -> &'static str {
++        match self {
++            Item::Condition => "condition",
++            Item::Feels => "feels",
++            Item::HighLow => "highlow",
++            Item::Rain => "rain",
++            Item::Wind => "wind",
++            Item::Humidity => "humidity",
++            Item::Sun => "sun",
++            Item::Hourly => "hourly",
++            Item::Daily => "daily",
++        }
++    }
++
++    fn label(self) -> &'static str {
++        match self {
++            Item::Condition => t!("Durum"),
++            Item::Feels => t!("Hissedilen"),
++            Item::HighLow => t!("En yüksek / en düşük"),
++            Item::Rain => t!("Yağış"),
++            Item::Wind => t!("Rüzgar"),
++            Item::Humidity => t!("Nem"),
++            Item::Sun => t!("Gün doğumu ve batımı"),
++            Item::Hourly => t!("Saatlik tahmin"),
++            Item::Daily => t!("Günlük tahmin"),
++        }
++    }
++
++    fn icon(self) -> L {
++        match self {
++            Item::Feels => L::User,
++            Item::HighLow => L::Activity,
++            Item::Rain => L::CloudRain,
++            Item::Wind => L::Gauge,
++            Item::Humidity => L::CloudDrizzle,
++            Item::Sun => L::Sunset,
++            Item::Condition | Item::Hourly | Item::Daily => L::CloudSun,
++        }
++    }
++
++    /// The short value on the bubble; `None` when the forecast has none or the part belongs to the menu only.
++    fn value(self, d: &Details, f: bool) -> Option<String> {
++        let today = d.days.first();
++        match self {
++            Item::Feels => d.feels_c.map(|t| degrees(t, f)),
++            Item::HighLow => today.map(|x| format!("{} / {}", degrees(x.max_c, f), degrees(x.min_c, f))),
++            Item::Rain => today.and_then(|x| x.rain_pct).map(|p| format!("{p}%")),
++            Item::Wind => d.wind_kmh.map(|w| format!("{} km/h", w.round() as i32)),
++            Item::Humidity => d.humidity.map(|h| format!("{h}%")),
++            Item::Sun => today.map(|x| format!("{} / {}", clock(&x.sunrise), clock(&x.sunset))),
++            Item::Condition | Item::Hourly | Item::Daily => None,
++        }
++    }
++}
++
++/// A forecast temperature (Celsius) in the unit the Dock shows (`dock_weather_fahrenheit`).
++fn degrees(celsius: f32, fahrenheit: bool) -> String {
++    temperature_text(if fahrenheit { celsius * 9.0 / 5.0 + 32.0 } else { celsius })
++}
++
++/// "05:33" of "2026-12-25T05:33".
++fn clock(time: &str) -> &str {
++    time.split_once('T').map_or(time, |(_, t)| t)
++}
++
++/// "26/12" of "2026-12-26".
++fn short_date(date: &str) -> String {
++    let mut parts = date.split('-').skip(1);
++    match (parts.next(), parts.next()) {
++        (Some(month), Some(day)) => format!("{day}/{month}"),
++        _ => date.to_string(),
++    }
++}
++
++/// `list` with `key` added, or taken out when it was there.
++fn toggled(list: &[String], key: &str) -> Vec<String> {
++    let mut out: Vec<String> = list.iter().filter(|k| *k != key).cloned().collect();
++    if out.len() == list.len() {
++        out.push(key.to_string());
++    }
++    out
++}
++
++/// The extras the bubble shows, in the menu's order.
++fn extras(chosen: &[String]) -> Vec<Item> {
++    Item::ALL.into_iter().filter(|i| !matches!(i, Item::Condition | Item::Hourly | Item::Daily) && chosen.iter().any(|c| c == i.key())).take(BUBBLE_MAX).collect()
++}
++
++#[derive(Clone, PartialEq)]
++struct Data {
++    now: Observation,
++    details: Option<Details>,
++    chosen: Vec<String>,
++    hidden: Vec<String>,
++    fahrenheit: bool,
++    colors: bool,
++}
++
++impl Data {
++    fn shows(&self, item: Item) -> bool {
++        !self.hidden.iter().any(|h| h == item.key())
++    }
++
++    fn condition(&self) -> Option<&'static str> {
++        weather_text::code_label(self.now.code).filter(|_| self.chosen.iter().any(|c| c == Item::Condition.key()))
++    }
++
++    fn chips(&self) -> Vec<(L, String)> {
++        let Some(d) = &self.details else { return Vec::new() };
++        extras(&self.chosen).into_iter().filter_map(|i| Some((i.icon(), i.value(d, self.fahrenheit)?))).collect()
++    }
++
++    /// The bubble's width (dock units) with the first `n` extras.
++    fn bubble_width(&self, n: usize) -> f32 {
++        let chips: f32 = self.chips().iter().take(n).map(|(_, v)| 30.0 + v.chars().count() as f32 * 6.6).sum();
++        2.0 * PAD + plan::WEATHER_ICON + plan::WEATHER_TEXT_GAP + plan::weather_text_width(&self.now.text_in(self.fahrenheit), self.condition()) + chips
++    }
++
++    /// The menu's cells: a title and a value.
++    fn stats(&self) -> Vec<(L, &'static str, String)> {
++        let Some(d) = &self.details else { return Vec::new() };
++        let mut out = Vec::new();
++        for item in [Item::Feels, Item::HighLow, Item::Rain, Item::Wind, Item::Humidity] {
++            if self.shows(item) && let Some(mut value) = item.value(d, self.fahrenheit) {
++                if item == Item::Rain && let Some(mm) = d.days.first().and_then(|x| x.rain_mm) {
++                    value = format!("{value}, {mm:.1} mm");
++                }
++                out.push((item.icon(), item.label(), value));
++            }
++        }
++        if self.shows(Item::Sun) && let Some(today) = d.days.first() {
++            out.push((L::Sun, t!("Gün doğumu"), clock(&today.sunrise).to_string()));
++            out.push((L::Sunset, t!("Gün batımı"), clock(&today.sunset).to_string()));
++        }
++        out
++    }
++
++    /// The menu page's height in dock units.
++    fn menu_height(&self) -> f32 {
++        let mut parts = vec![HEADER_H];
++        if let Some(d) = &self.details {
++            if self.shows(Item::Hourly) && !d.hours.is_empty() {
++                parts.push(HOURS_H);
++            }
++            let stats = self.stats().len();
++            if stats > 0 {
++                parts.push(stats.div_ceil(2) as f32 * STAT_H);
++            }
++            if self.shows(Item::Daily) && !d.days.is_empty() {
++                parts.push(d.days.len() as f32 * DAY_H);
++            }
++        }
++        2.0 * PAD + parts.iter().sum::<f32>() + GAP * (parts.len() - 1) as f32
++    }
++}
++
++fn custom_height() -> f32 {
++    2.0 * PAD + CHOICE_H * (Item::ALL.len() + 1) as f32
++}
++
++/// Where everything is: the closed bubble and the open window (device px), the monitor's scale, the side islands' size.
++#[derive(Clone, Copy, PartialEq)]
++struct Place {
++    bubble: Rect,
++    panel: Rect,
++    scale: f32,
++    k: f32,
++    chips: usize,
++    /// The most a page may be high (dock units).
++    room: f32,
++}
++
++struct Made {
++    handle: WindowHandle<BubbleView>,
++    hwnd: isize,
++    window: WindowId,
++}
++
++#[derive(Default)]
++struct BubbleHost {
++    made: Option<Made>,
++    running: bool,
++    /// The window's rectangle while it is on screen.
++    shown: Option<Rect>,
++    open: bool,
++    custom: bool,
++    moved_at: Option<Instant>,
++    data: Option<Data>,
++    place: Option<Place>,
++    glass: Option<Rc<RefCell<IslandGlass>>>,
++    mouse_was_down: bool,
++    front_at_open: isize,
++}
++
++impl Global for BubbleHost {}
++
++fn state(cx: &mut App) -> &mut BubbleHost {
++    if !cx.has_global::<BubbleHost>() {
++        cx.set_global(BubbleHost::default());
++    }
++    cx.global_mut::<BubbleHost>()
++}
++
++/// Whether these settings ask for the bubble: the switch, on a bottom Dock that is not "One island" (which has no corner of
++/// its own to give).
++pub fn wanted(s: &Settings) -> bool {
++    s.dock_weather_bubble && !s.dock_unified && s.dock_position.edge() == DockEdge::Bottom
++}
++
++/// Whether the weather stands in its own bubble now.
++pub fn detached(cx: &App) -> bool {
++    cx.try_global::<Settings>().is_some_and(wanted) && host::dock_edge(cx) == DockEdge::Bottom
++}
++
++pub fn is_open(cx: &App) -> bool {
++    cx.try_global::<BubbleHost>().is_some_and(|h| h.open)
++}
++
++/// The part of the window that is drawn: all of the bubble, or the open menu's glass.
++fn visible(h: &BubbleHost) -> Option<Rect> {
++    let (win, place, data) = (h.shown?, h.place?, h.data.as_ref()?);
++    if !h.open {
++        return Some(win);
++    }
++    let page = if h.custom { custom_height() } else { data.menu_height() }.min(place.room);
++    let height = place.bubble.height() + layout::px(page * place.k, place.scale);
++    Some(Rect::from_xywh(win.left, win.bottom - height, win.width(), height))
++}
++
++/// Whether the pointer is on the bubble or its menu (auto-hide keeps the Dock up then).
++pub fn contains(x: i32, y: i32, cx: &App) -> bool {
++    cx.try_global::<BubbleHost>().and_then(visible).is_some_and(|r| r.contains(x, y))
++}
++
++pub fn window_ids(cx: &App) -> Vec<WindowId> {
++    cx.try_global::<BubbleHost>().and_then(|h| h.made.as_ref().map(|m| m.window)).into_iter().collect()
++}
++
++pub fn shutdown(cx: &mut App) {
++    if !cx.has_global::<BubbleHost>() {
++        return;
++    }
++    if let Some(made) = cx.remove_global::<BubbleHost>().made {
++        let _ = made.handle.update(cx, |v, window, _| {
++            v.popup = None;
++            v.watch = None;
++            window.remove_window();
++        });
++    }
++}
++
++/// Starts the watch that keeps the bubble where the Dock is, if the bubble is wanted and it is not running.
++pub fn ensure(cx: &mut App) {
++    if !detached(cx) || state(cx).running {
++        return;
++    }
++    state(cx).running = true;
++    cx.spawn(async move |cx| {
++        loop {
++            let op = cx.update(tick);
++            if matches!(op, Op::Stop) {
++                break;
++            }
++            apply(op, cx);
++            cx.background_executor().timer(WATCH_EVERY).await;
++        }
++    })
++    .detach();
++}
++
++/// What has to be done to the window, outside any update (Windows answers a move at once, into the toolkit).
++enum Op {
++    Nothing,
++    Show(WindowHandle<BubbleView>, isize, Rect, bool),
++    Hide(WindowHandle<BubbleView>, isize),
++    Stop,
++}
++
++fn apply(op: Op, cx: &mut AsyncApp) {
++    match op {
++        Op::Show(handle, hwnd, rect, dark) => {
++            rf_win::window::set_dark_mode(hwnd, dark);
++            geo::show_at(hwnd, rect);
++            cx.update(|cx| {
++                let _ = handle.update(cx, |v, _, cx| v.attach(dark, rect, cx));
++            });
++        }
++        Op::Hide(handle, hwnd) => {
++            geo::hide(hwnd);
++            cx.update(|cx| {
++                let _ = handle.update(cx, |v, _, _| {
++                    v.popup = None;
++                    v.watch = None;
++                });
++            });
++        }
++        Op::Nothing | Op::Stop => {}
++    }
++}
++
++fn grow_time(cx: &App) -> Duration {
++    let speed = plan::animation_speed(cx.try_global::<Settings>());
++    Duration::from_millis(u64::from(plan::paced(GROW_MS, speed)))
++}
++
++/// How far the glass has grown (0 the bubble, 1 the menu) and whether it is still moving.
++fn progress(open: bool, moved_at: Option<Instant>, cx: &App) -> (f32, bool) {
++    let end = if open { 1.0 } else { 0.0 };
++    let Some(at) = moved_at.filter(|_| settings::animations()) else { return (end, false) };
++    let x = at.elapsed().as_secs_f32() / grow_time(cx).as_secs_f32().max(0.001);
++    if x >= 1.0 {
++        return (end, false);
++    }
++    let way = rf_win::dock::spring::curve(x);
++    (if open { way } else { 1.0 - way }, true)
++}
++
++/// The bubble's place: the left corner, as high as the Start bubble. Extras are dropped, last first, until it clears that bubble.
++fn place_for(data: &Data, cx: &App) -> Option<Place> {
++    let (scale, work) = host::home_work(cx)?;
++    let unit = host::dock_unit_on(MonId::HOME, cx)?;
++    let k = host::side_size_on(MonId::HOME, cx);
++    let start = host::current_glass_rect_on(MonId::HOME, Kind::Left, cx)?;
++    let x = work.left + layout::px(layout::MARGIN_SIDE, unit);
++    let (chips, bubble) = (0..=data.chips().len()).rev().find_map(|n| {
++        let r = Rect::from_xywh(x, start.top, layout::px(data.bubble_width(n) * k, scale), start.height());
++        (r.right + layout::px(layout::MIN_GAP, unit) <= start.left).then_some((n, r))
++    })?;
++    let room = ((bubble.top - work.top) as f32 / scale.max(0.01) / k.max(0.01) - GAP).max(HEADER_H);
++    let page = data.menu_height().max(custom_height()).min(room);
++    let height = bubble.height() + layout::px(page * k, scale);
++    let width = bubble.width().max(layout::px(MENU_W * k, scale));
++    Some(Place { bubble, panel: Rect::from_xywh(x, bubble.bottom - height, width, height), scale, k, chips, room })
++}
++
++fn tick(cx: &mut App) -> Op {
++    if !cx.has_global::<BubbleHost>() {
++        return Op::Stop;
++    }
++    let on = detached(cx);
++    let found = on.then(|| host::left_islands(cx).into_iter().find_map(|i| i.read(cx).bubble_data())).flatten();
++    let found = found.filter(|_| !host::dock_away_on(MonId::HOME, cx)).and_then(|(now, details, glass)| {
++        let s = cx.try_global::<Settings>()?;
++        let data = Data { now, details, chosen: s.dock_weather_bubble_fields.clone(), hidden: s.dock_weather_menu_hidden.clone(), fahrenheit: s.dock_weather_fahrenheit, colors: s.dock_weather_colors };
++        let place = place_for(&data, cx)?;
++        Some((data, place, glass))
++    });
++    let Some((data, place, glass)) = found else {
++        let h = state(cx);
++        h.open = false;
++        h.moved_at = None;
++        if h.shown.take().is_some() && let Some(m) = &h.made {
++            return Op::Hide(m.handle, m.hwnd);
++        }
++        if !on {
++            h.running = false;
++            return Op::Stop;
++        }
++        return Op::Nothing;
++    };
++
++    if state(cx).made.is_none() {
++        let display = cx.primary_display().map(|d| d.id());
++        let Some(handle) = popup_win::open_hidden((120.0, 48.0), display, place.bubble, place.scale, |_| {}, |window, _| BubbleView::new(window), cx) else { return Op::Nothing };
++        let Some(hwnd) = handle.update(cx, |_, window, _| crate::look::window::hwnd_of(window)).ok().filter(|h| *h != 0) else { return Op::Nothing };
++        // (a click on it must not take the foreground from the user's window, like a click on an island)
++        if let Err(e) = rf_win::dock::island::make_island(hwnd) {
++            log::warn!("dock: weather bubble: {e:#}");
++        }
++        rf_win::dock::grow::set_frameless(hwnd, true);
++        state(cx).made = Some(Made { handle, hwnd, window: handle.window_id() });
++    }
++    let Some((handle, hwnd)) = state(cx).made.as_ref().map(|m| (m.handle, m.hwnd)) else { return Op::Nothing };
++
++    if state(cx).open {
++        let front = rf_win::dock::foreground_root();
++        let down = geo::any_button_down();
++        let panel_open = super::panel::is_open(cx);
++        let h = state(cx);
++        let outside = visible(h).is_some_and(|r| geo::cursor().is_some_and(|c| geo::outside_click(h.mouse_was_down, down, c, r, Rect::default())));
++        h.mouse_was_down = down;
++        if outside || panel_open || (front != h.front_at_open && front != 0 && front != hwnd) {
++            h.open = false;
++            h.moved_at = Some(Instant::now());
++        }
++    }
++
++    let time = grow_time(cx);
++    let dark = glass.borrow().dark();
++    let h = state(cx);
++    let big = h.open || h.moved_at.is_some_and(|t| still_moving(t, time));
++    let want = if big { place.panel } else { place.bubble };
++    let changed = h.data.as_ref() != Some(&data) || h.place != Some(place);
++    h.data = Some(data);
++    h.place = Some(place);
++    h.glass = Some(glass);
++    let show = h.shown != Some(want);
++    h.shown = Some(want);
++    if changed || show {
++        let _ = handle.update(cx, |_, _, cx| cx.notify());
++    }
++    if show { Op::Show(handle, hwnd, want, dark) } else { Op::Nothing }
++}
++
++/// Whether a closing that began at `at` is still on its way (the window stays big until it is over).
++fn still_moving(at: Instant, time: Duration) -> bool {
++    settings::animations() && at.elapsed() < time
++}
++
++/// The bubble was clicked.
++fn toggle(cx: &mut App) {
++    if !is_open(cx) {
++        super::panel::close(CloseCause::Chosen, cx);
++        super::app_menu::close(CloseCause::ForegroundLost, cx);
++        super::island_menu::close(CloseCause::ForegroundLost, cx);
++        super::sys_menu::close(CloseCause::ForegroundLost, cx);
++    }
++    let front = rf_win::dock::foreground_root();
++    let h = state(cx);
++    h.open = !h.open;
++    h.moved_at = Some(Instant::now());
++    if h.open {
++        h.custom = false;
++        h.front_at_open = front;
++        h.mouse_was_down = geo::any_button_down();
++    }
++    // the window grows now, not at the watch's next look
++    cx.spawn(async move |cx| {
++        let op = cx.update(tick);
++        apply(op, cx);
++    })
++    .detach();
++}
++
++/// Writes one of the two lists and tells the main rustyfiles, as the Dock's own menu does (issue 2717).
++fn choose(menu: bool, item: Item, cx: &mut App) {
++    cx.defer(move |cx| {
++        settings::update(cx, |s| {
++            let list = if menu { &mut s.dock_weather_menu_hidden } else { &mut s.dock_weather_bubble_fields };
++            *list = toggled(list, item.key());
++        });
++        super::control::tell_main_app(cx.global::<Settings>());
++    });
++}
++
++pub struct BubbleView {
++    hwnd: isize,
++    popup: Option<PopupGlass>,
++    watch: Option<Task<()>>,
++}
++
++impl BubbleView {
++    fn new(window: &mut Window) -> Self {
++        BubbleView { hwnd: crate::look::window::hwnd_of(window), popup: None, watch: None }
++    }
++
++    /// Puts the glass on, once the window is on screen; the first draw gives it its shape.
++    fn attach(&mut self, dark: bool, rect: Rect, cx: &mut Context<Self>) {
++        if self.popup.is_none() {
++            // (the glass is first put on the closed bubble, which fills the window; each draw moves it from there)
++            let (w, h) = (rect.width() as f32, rect.height() as f32);
++            let radius = cx.try_global::<BubbleHost>().and_then(|b| b.place).map_or(0.0, |p| (layout::radius() * p.k * p.scale).min(h / 2.0));
++            self.popup = Some(PopupGlass::start_dock_panel_shaped(self.hwnd, dark, [0.0, 0.0, w, h], radius));
++            self.watch = Some(glass_watch::watch(cx, |this: &mut Self| this.popup.as_mut()));
++        }
++        cx.notify();
++    }
++}
++
++fn menu_page(data: &Data, k: f32, faint: Hsla, plate: Hsla, cx: &mut Context<BubbleView>) -> Div {
++    let small = |text: String| div().text_size(px(11. * k)).text_color(faint).child(text);
++    let icon = |name: L, size: f32| Icon::new(name).size(px(size * k));
++    let sky = |code: u8, day: bool| super::left::picture_icon(plan::weather_picture(code, day));
++    let header = h_flex()
++        .h(px(HEADER_H * k))
++        .gap(px(10. * k))
++        .items_center()
++        .child(icon(sky(data.now.code, data.now.is_day), 34.))
++        .child(div().text_size(px(30. * k)).line_height(px(36. * k)).child(data.now.text_in(data.fahrenheit)))
++        .child(div().flex_1().min_w_0().truncate().text_color(faint).child(weather_text::code_label(data.now.code).unwrap_or_default()))
++        .child(
++            div()
++                .id("weather-customize")
++                .size(px(30. * k))
++                .flex()
++                .items_center()
++                .justify_center()
++                .rounded_full()
++                .cursor_pointer()
++                .hover(move |s| s.bg(plate))
++                .child(icon(L::SlidersHorizontal, 16.))
++                .tooltip(|_, cx| rf_ui::tooltip::label(t!("Özelleştir"), cx))
++                .on_click(cx.listener(|_, _, _, cx| {
++                    state(cx).custom = true;
++                    cx.notify();
++                })),
++        );
++    let mut page = v_flex().p(px(PAD * k)).gap(px(GAP * k)).child(header);
++    let Some(d) = &data.details else { return page };
++    if data.shows(Item::Hourly) && !d.hours.is_empty() {
++        page = page.child(h_flex().h(px(HOURS_H * k)).rounded(px(12. * k)).bg(plate).children(d.hours.iter().take(6).map(|hour| {
++            let day = d.days.iter().find(|x| hour.time.starts_with(&x.date));
++            // (ISO times of one day compare as text)
++            let light = day.is_none_or(|x| hour.time >= x.sunrise && hour.time < x.sunset);
++            v_flex()
++                .flex_1()
++                .items_center()
++                .justify_center()
++                .gap(px(2. * k))
++                .child(small(clock(&hour.time).to_string()))
++                .child(icon(sky(hour.code, light), 16.))
++                .child(degrees(hour.temp_c, data.fahrenheit))
++                .child(small(hour.rain_pct.map(|p| format!("{p}%")).unwrap_or_default()))
++        })));
++    }
++    let stats = data.stats();
++    if !stats.is_empty() {
++        page = page.child(h_flex().flex_wrap().children(stats.into_iter().map(|(name, title, value)| {
++            h_flex()
++                .w(px((MENU_W - 2.0 * PAD) / 2.0 * k))
++                .h(px(STAT_H * k))
++                .gap(px(8. * k))
++                .items_center()
++                .child(icon(name, 16.))
++                .child(v_flex().min_w_0().child(small(title.to_string())).child(div().truncate().child(value)))
++        })));
++    }
++    if data.shows(Item::Daily) && !d.days.is_empty() {
++        page = page.child(v_flex().children(d.days.iter().enumerate().map(|(i, day)| {
++            h_flex()
++                .h(px(DAY_H * k))
++                .gap(px(10. * k))
++                .items_center()
++                .child(div().w(px(56. * k)).child(if i == 0 { t!("Bugün").to_string() } else { short_date(&day.date) }))
++                .child(icon(sky(day.code, true), 16.))
++                .child(div().flex_1().child(small(day.rain_pct.map(|p| format!("{p}%")).unwrap_or_default())))
++                .child(div().text_color(faint).child(degrees(day.min_c, data.fahrenheit)))
++                .child(div().w(px(36. * k)).child(degrees(day.max_c, data.fahrenheit)))
++        })));
++    }
++    page
++}
++
++fn custom_page(data: &Data, k: f32, faint: Hsla, plate: Hsla, cx: &mut Context<BubbleView>) -> Div {
++    let mut page = v_flex().p(px(PAD * k)).child(
++        h_flex()
++            .h(px(CHOICE_H * k))
++            .gap(px(8. * k))
++            .items_center()
++            .child(
++                h_flex()
++                    .id("weather-back")
++                    .gap(px(6. * k))
++                    .items_center()
++                    .cursor_pointer()
++                    .child(Icon::new(L::ArrowLeft).size(px(16. * k)))
++                    .child(t!("Geri"))
++                    .on_click(cx.listener(|_, _, _, cx| {
++                        state(cx).custom = false;
++                        cx.notify();
++                    })),
++            )
++            .child(div().flex_1().min_w_0().truncate().text_size(px(11. * k)).text_color(faint).child(t!("Balonda en çok 3 ek bilgi"))),
++    );
++    for (ix, item) in Item::ALL.into_iter().enumerate() {
++        let chip = |id: &'static str, label: &'static str, on: bool, menu: bool, cx: &mut Context<BubbleView>| {
++            h_flex()
++                .id((id, ix))
++                .w(px(70. * k))
++                .h(px(24. * k))
++                .gap(px(4. * k))
++                .items_center()
++                .justify_center()
++                .rounded_full()
++                .cursor_pointer()
++                .text_size(px(11. * k))
++                .when(on, |d| d.bg(plate))
++                .when(!on, |d| d.text_color(faint))
++                .hover(move |s| s.bg(plate))
++                .when(on, |d| d.child(Icon::new(L::Check).size(px(12. * k))))
++                .child(label)
++                .on_click(cx.listener(move |_, _, _, cx| choose(menu, item, cx)))
++        };
++        let mut row = h_flex().h(px(CHOICE_H * k)).gap(px(6. * k)).items_center().child(div().flex_1().min_w_0().truncate().child(item.label()));
++        if !matches!(item, Item::Hourly | Item::Daily) {
++            row = row.child(chip("weather-on-bubble", t!("Balon"), data.chosen.iter().any(|c| c == item.key()), false, cx));
++        }
++        if item != Item::Condition {
++            row = row.child(chip("weather-in-menu", t!("Menü"), data.shows(item), true, cx));
++        }
++        page = page.child(row);
++    }
++    page
++}
++
++impl Render for BubbleView {
++    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
++        let Some(h) = cx.try_global::<BubbleHost>() else { return div().into_any_element() };
++        let (Some(data), Some(place), Some(glass), Some(win)) = (h.data.clone(), h.place, h.glass.clone(), h.shown) else { return div().into_any_element() };
++        let (open, custom, moved_at) = (h.open, h.custom, h.moved_at);
++        let (pal, _) = host::frame_palette(&glass, window);
++        let dark = pal.mix < 0.5;
++        let fallback = self.popup.as_ref().is_none_or(|g| g.fallback());
++        let (e, moving) = progress(open, moved_at, cx);
++        if moving {
++            window.request_animation_frame();
++        }
++        let (scale, k) = (place.scale, place.k);
++        let (bw, bh) = (place.bubble.width() as f32 / scale, place.bubble.height() as f32 / scale);
++        let page_h = if custom { custom_height() } else { data.menu_height() }.min(place.room) * k;
++        let full_w = place.panel.width() as f32 / scale;
++        let (w, height) = (bw + (full_w - bw) * e, bh + page_h * e);
++        let radius = (layout::radius() * k).min(bh / 2.0);
++        let top = win.height() as f32 / scale - height;
++        rf_win::glass::set_options(
++            self.hwnd,
++            rf_win::glass::GlassOptions { dark, radius_px: Some(radius * scale), cut_corners: true, shape: Some([0.0, top * scale, w * scale, height * scale]), shadow: None, notch_ear: None },
++        );
++        // closed it is as clear as an island; open it takes the panels' tone
++        let fill = glass_watch::dock_panel_fill(dark, fallback);
++        let fill = if fallback { fill } else { fill.opacity(e) };
++        let (faint, plate) = (pal.text_secondary().hsla(), pal.hover_fill().hsla());
++
++        let page = (e > 0.0).then(|| {
++            let page = if custom { custom_page(&data, k, faint, plate, cx) } else { menu_page(&data, k, faint, plate, cx) };
++            div().id("weather-page").absolute().left_0().bottom(px(bh)).w(px(full_w)).h(px(page_h)).overflow_y_scroll().opacity(e).child(page)
++        });
++        let words = data.condition();
++        let temp = data.now.text_in(data.fahrenheit);
++        let picture = plan::weather_picture(data.now.code, data.now.is_day);
++        let row = h_flex()
++            .id("weather-bubble")
++            .absolute()
++            .left_0()
++            .bottom_0()
++            .w(px(bw))
++            .h(px(bh))
++            .px(px(PAD * k))
++            .gap(px(plan::WEATHER_TEXT_GAP * k))
++            .items_center()
++            .rounded(px(radius))
++            .cursor_pointer()
++            .hover(move |s| s.bg(plate))
++            .child(Icon::new(super::left::picture_icon(picture)).size(px(plan::WEATHER_ICON * k)).when(data.colors, |i| i.text_color(super::left::weather_icon_color(picture, dark))))
++            .child(
++                v_flex()
++                    .w(px(plan::weather_text_width(&temp, words) * k))
++                    .flex_shrink_0()
++                    .overflow_hidden()
++                    .child(div().text_size(px(14. * k)).line_height(px(17. * k)).when(data.colors, |d| d.text_color(super::left::temperature_color(data.now.temp_c, dark))).child(temp.clone()))
++                    .when_some(words, |d, words| d.child(div().text_size(px(11. * k)).line_height(px(14. * k)).text_color(faint).truncate().child(words))),
++            )
++            .children(data.chips().into_iter().take(place.chips).map(|(name, value)| {
++                h_flex().ml(px(6. * k)).gap(px(4. * k)).items_center().text_size(px(11. * k)).child(Icon::new(name).size(px(14. * k)).text_color(faint)).child(value)
++            }))
++            .on_click(cx.listener(|_, _, _, cx| {
++                toggle(cx);
++                cx.notify();
++            }));
++
++        div()
++            .relative()
++            .size_full()
++            .text_color(pal.text().hsla())
++            .text_size(px(13. * k))
++            .child(div().absolute().left_0().bottom_0().w(px(w)).h(px(height)).rounded(px(radius)).overflow_hidden().bg(fill).children(page).child(row))
++            .into_any_element()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    // (explicit imports: GPUI's glob brings a `test` attribute of its own)
++    use super::{Item, clock, extras, short_date, toggled};
++
++    #[test]
++    fn times_and_dates_are_shortened() {
++        assert_eq!(clock("2026-12-25T05:33"), "05:33");
++        assert_eq!(short_date("2026-12-26"), "26/12");
++    }
++
++    #[test]
++    fn a_choice_is_added_and_taken_out_again() {
++        let on = toggled(&[], "wind");
++        assert_eq!(on, ["wind"]);
++        assert!(toggled(&on, "wind").is_empty());
++    }
++
++    #[test]
++    fn the_bubble_takes_three_extras_in_the_menus_order() {
++        let chosen: Vec<String> = ["daily", "sun", "wind", "rain", "feels", "condition"].map(String::from).to_vec();
++        assert_eq!(extras(&chosen), [Item::Feels, Item::Rain, Item::Wind]);
++    }
++}
+diff --git a/crates/rf-app/src/dock/weather_card.rs b/crates/rf-app/src/dock/weather_card.rs
+index 1d32555769702c2012b5694f2fa517af4e02094a..ea88f126bf68f9b8273c1e0d1c0fa213ba4c9560 100644
+--- a/crates/rf-app/src/dock/weather_card.rs
++++ b/crates/rf-app/src/dock/weather_card.rs
+@@ -30,6 +30,14 @@ pub fn cards(p: &Palette, s: &Settings) -> Vec<AnyElement> {
+         Some(t!("Bilgisayarın yaklaşık konumu (yaklaşık bir kilometreye yuvarlanmış) Windows'tan istenir ve hava durumunu almak için Open-Meteo'ya gönderilir; başka hiçbir yere gönderilmez.")),
+         switch("dock-weather-location", p, on, move |_, cx| settings::update(cx, |s| s.dock_weather_location = !on)),
+     )];
++    let bubble = s.dock_weather_bubble;
++    out.push(card(
++        p,
++        L::CloudSun,
++        t!("Hava durumu ayrı balonda"),
++        Some(t!("Hava durumu altta sol köşede kendi balonunda durur; tıklayınca ayrıntılı tahmin açılır. Başlat ve arama, uygulamaların yanına geçer. Yalnızca alttaki Dock'ta.")),
++        switch("dock-weather-bubble", p, bubble, move |_, cx| settings::update(cx, |s| s.dock_weather_bubble = !bubble)),
++    ));
+     if refusal_line_shown(on, rf_win::weather_location::windows_permission_cached()) {
+         out.push(card(
+             p,
+diff --git a/crates/rf-app/src/dock_page.rs b/crates/rf-app/src/dock_page.rs
+index d21b7bed61a171fd81704a25ed0da0f50b1dbc5f..beb751a19075101290ccd5a030141c928273c7a5 100644
+--- a/crates/rf-app/src/dock_page.rs
++++ b/crates/rf-app/src/dock_page.rs
+@@ -2612,7 +2612,7 @@ mod tests {
+                 // (`dock_cc_hidden` is on this page too: what our control centre shows, a card of its own: `dock/cc_card.rs`)
+                 // (`dock_app_menu_hidden` is on this page too: the rows of the icons' right-click menu, a card of its own: `dock/menu_card.rs`)
+                 // (`dock_side_*` and `dock_other_*` live in the two size cards right under `dock_size`: `dock/side_card.rs`)
+-                let own_cards = ["dock_weather_location", "dock_weather_fahrenheit", "dock_status_order", "dock_status_hidden", "dock_cc_hidden", "dock_app_menu_hidden", "dock_side_same", "dock_side_size", "dock_other_same", "dock_other_size"];
++                let own_cards = ["dock_weather_location", "dock_weather_bubble", "dock_weather_bubble_fields", "dock_weather_menu_hidden", "dock_weather_fahrenheit", "dock_status_order", "dock_status_hidden", "dock_cc_hidden", "dock_app_menu_hidden", "dock_side_same", "dock_side_size", "dock_other_same", "dock_other_size"];
+                 // Clipboard history lives with Win+. in Shortcuts, including when the Dock is off
+                 if name == "shell_clip_panel" {
+                     assert!(uses_field(include_str!("settings_view.rs"), name));
+diff --git a/crates/rf-app/src/installer.rs b/crates/rf-app/src/installer.rs
+index 4ca6f39a22eaca0fafc1a1e63150cceebcd7b21e..cf598039d0d7945a12900c95b230af3e581e14dc 100644
+--- a/crates/rf-app/src/installer.rs
++++ b/crates/rf-app/src/installer.rs
+@@ -12,7 +12,11 @@ use velopack::sources::{GithubSource, UpdateSource};
+ use velopack::{VelopackAsset, VelopackAssetFeed};
+ use velopack::{UpdateCheck, UpdateInfo, UpdateManager, VelopackApp};
+ 
+-pub const REPO: &str = "https://github.com/gelenmedya/rustyfiles";
++/// Where this copy looks for its updates: the repository a custom build names (`RUSTYFILES_UPDATE_REPO`), else the official one.
++pub const REPO: &str = match option_env!("RUSTYFILES_UPDATE_REPO") {
++    Some(repo) => repo,
++    None => "https://github.com/gelenmedya/rustyfiles",
++};
+ /// Where the nightly builds are published. A repository of their own: an installed copy reads only the ten newest releases of
+ /// [`REPO`], so a build a day there would push the stable release out of that list (and be announced everywhere a release is).
+ const NIGHTLY_REPO: &str = "https://github.com/gelenmedya/rustyfiles-nightly";
+diff --git a/crates/rf-app/src/settings_spec.rs b/crates/rf-app/src/settings_spec.rs
+index 090986fbe8b04a35adafe6d693e55f9ef6bbf62e..9fd6f64598205502c69e0cfdd9d33ef813689d66 100644
+--- a/crates/rf-app/src/settings_spec.rs
++++ b/crates/rf-app/src/settings_spec.rs
+@@ -446,6 +446,9 @@ pub(crate) const PLACEMENT: &[Place] = {
+     p("dock_weather_location", Some(DockStart), Child),
+     p("dock_weather_fahrenheit", Some(DockStart), Child),
+     p("dock_weather_colors", Some(DockStart), Child),
++    p("dock_weather_bubble", Some(DockStart), Child),
++    p("dock_weather_bubble_fields", Some(DockStart), Child),
++    p("dock_weather_menu_hidden", Some(DockStart), Child),
+     // 1.3 dock/apps
+     p("dock_hyperisland", Some(DockApps), Top),
+     p("dock_hyperisland_lock_keys", Some(DockApps), Child),
+diff --git a/crates/rf-settings/src/lib.rs b/crates/rf-settings/src/lib.rs
+index 4826f9174e90fa969adc749fc2204e865be1ebcd..7fb48b94a1ed84f0d6197c1938858af6ab7616da 100644
+--- a/crates/rf-settings/src/lib.rs
++++ b/crates/rf-settings/src/lib.rs
+@@ -2372,6 +2372,13 @@ pub struct Settings {
+     /// Colorize the left island's weather icon (sun, moon, rain, snow) and temperature readout by condition and temperature (off by default).
+     #[serde(default)]
+     pub dock_weather_colors: bool,
++    /// The weather as a bubble of its own at the bottom dock's left corner, with a forecast menu, and Start with search beside
++    /// the apps (off).
++    pub dock_weather_bubble: bool,
++    /// What the weather bubble shows beside the temperature (keys of `dock/weather_bubble.rs`).
++    pub dock_weather_bubble_fields: Vec<String>,
++    /// The parts of the weather bubble's menu the user has hidden.
++    pub dock_weather_menu_hidden: Vec<String>,
+     /// The dock's logo opens our own Start panel and its search field our own search (on). Off: the old behaviour, the logo sends the
+     /// Windows key and the field opens the quick search window.
+     pub dock_own_start: bool,
+@@ -3396,6 +3403,9 @@ impl Default for Settings {
+             dock_weather_location: false,
+             dock_weather_fahrenheit: false,
+             dock_weather_colors: false,
++            dock_weather_bubble: false,
++            dock_weather_bubble_fields: vec!["condition".into()],
++            dock_weather_menu_hidden: Vec::new(),
+             dock_own_start: true,
+             dock_start_icon: String::new(),
+             dock_own_control_centre: true,
+diff --git a/crates/rf-win/src/weather.rs b/crates/rf-win/src/weather.rs
+index cdf7411a527e4a08a9fd56215f18de21afeda1c1..64f9a4e994add0d99c6159d474f0becf17992b25 100644
+--- a/crates/rf-win/src/weather.rs
++++ b/crates/rf-win/src/weather.rs
+@@ -59,6 +59,68 @@ impl Observation {
+     }
+ }
+ 
++/// What the weather bubble's menu shows beyond the temperature: from the same forecast answer (nothing more is sent). A value the
++/// answer does not have is `None`; times are the place's own local time as Open-Meteo writes it ("2026-12-25T05:33").
++#[derive(Clone, Debug, Default, PartialEq)]
++pub struct Details {
++    pub feels_c: Option<f32>,
++    pub humidity: Option<u8>,
++    pub wind_kmh: Option<f32>,
++    pub hours: Vec<Hour>,
++    pub days: Vec<Day>,
++}
++
++#[derive(Clone, Debug, PartialEq)]
++pub struct Hour {
++    pub time: String,
++    pub temp_c: f32,
++    pub code: u8,
++    pub rain_pct: Option<u8>,
++}
++
++#[derive(Clone, Debug, PartialEq)]
++pub struct Day {
++    pub date: String,
++    pub code: u8,
++    pub max_c: f32,
++    pub min_c: f32,
++    pub rain_pct: Option<u8>,
++    pub rain_mm: Option<f32>,
++    pub sunrise: String,
++    pub sunset: String,
++}
++
++/// The details in a forecast answer. Never fails: what is missing or broken is left out.
++pub fn parse_details(json: &str) -> Details {
++    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
++    let num = |x: &serde_json::Value| x.as_f64().filter(|n| n.is_finite()).map(|n| n as f32);
++    let pct = |x: &serde_json::Value| x.as_f64().map(|n| n.clamp(0.0, 100.0).round() as u8);
++    let code = |x: &serde_json::Value| x.as_u64().and_then(|n| u8::try_from(n).ok()).unwrap_or(u8::MAX);
++    let text = |x: &serde_json::Value| x.as_str().unwrap_or_default().to_string();
++    let len = |x: &serde_json::Value| x.as_array().map_or(0, Vec::len);
++    let (c, h, d) = (&v["current"], &v["hourly"], &v["daily"]);
++    let hours = (0..len(&h["time"]).min(24))
++        .filter_map(|i| {
++            Some(Hour { time: text(&h["time"][i]), temp_c: num(&h["temperature_2m"][i])?, code: code(&h["weather_code"][i]), rain_pct: pct(&h["precipitation_probability"][i]) })
++        })
++        .collect();
++    let days = (0..len(&d["time"]).min(7))
++        .filter_map(|i| {
++            Some(Day {
++                date: text(&d["time"][i]),
++                code: code(&d["weather_code"][i]),
++                max_c: num(&d["temperature_2m_max"][i])?,
++                min_c: num(&d["temperature_2m_min"][i])?,
++                rain_pct: pct(&d["precipitation_probability_max"][i]),
++                rain_mm: num(&d["precipitation_sum"][i]),
++                sunrise: text(&d["sunrise"][i]),
++                sunset: text(&d["sunset"][i]),
++            })
++        })
++        .collect();
++    Details { feels_c: num(&c["apparent_temperature"]), humidity: pct(&c["relative_humidity_2m"]), wind_kmh: num(&c["wind_speed_10m"]), hours, days }
++}
++
+ /// The condition families the WMO codes fall into.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum Condition {
+@@ -147,9 +209,9 @@ pub fn geocode_url(city: &str) -> String {
+     format!("{GEOCODING}?name={}&count=1&language=en&format=json", percent_encode(city.trim()))
+ }
+ 
+-/// The forecast request for a place: only the current values we show.
++/// The forecast request for a place: the current values, the next hours and five days.
+ pub fn forecast_url(latitude: f64, longitude: f64) -> String {
+-    format!("{FORECAST}?latitude={latitude:.4}&longitude={longitude:.4}&current=temperature_2m,weather_code,is_day&timezone=auto")
++    format!("{FORECAST}?latitude={latitude:.4}&longitude={longitude:.4}&current=temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,precipitation_sum&forecast_days=5&forecast_hours=6&timezone=auto")
+ }
+ 
+ #[derive(Deserialize)]
+@@ -293,11 +355,12 @@ pub fn http_get_limited(url: &str, timeout_ms: u32, max_body: usize) -> anyhow::
+ pub struct WeatherFeed {
+     city: String,
+     place: Option<Place>,
++    details: Option<Details>,
+ }
+ 
+ impl WeatherFeed {
+     pub fn new(city: &str) -> WeatherFeed {
+-        WeatherFeed { city: city.trim().to_string(), place: None }
++        WeatherFeed { city: city.trim().to_string(), place: None, details: None }
+     }
+ 
+     pub fn city(&self) -> &str {
+@@ -310,6 +373,7 @@ impl WeatherFeed {
+         if city != self.city {
+             self.city = city.to_string();
+             self.place = None;
++            self.details = None;
+         }
+     }
+ 
+@@ -331,10 +395,17 @@ impl WeatherFeed {
+             }
+         }
+         let Some(p) = &self.place else { return Ok(None) };
+-        let obs = parse_current(&get(&forecast_url(p.latitude, p.longitude))?)?;
++        let body = get(&forecast_url(p.latitude, p.longitude))?;
++        let obs = parse_current(&body)?;
++        self.details = Some(parse_details(&body));
+         Ok(Some(obs))
+     }
+ 
++    /// The details of the last forecast that was read.
++    pub fn details(&self) -> Option<&Details> {
++        self.details.as_ref()
++    }
++
+     /// One refresh over the network. Blocks.
+     pub fn refresh(&mut self) -> anyhow::Result<Option<Observation>> {
+         self.refresh_with(&mut |u| http_get(u, TIMEOUT_MS))
+@@ -418,6 +489,16 @@ mod tests {
+         assert!(parse_current(r#"{"current":{"temperature_2m":5.0,"weather_code":0}}"#).unwrap().is_day);
+     }
+ 
++    #[test]
++    fn details_are_read_and_missing_parts_are_left_out() {
++        let d = parse_details(r#"{"current":{"apparent_temperature":14.2,"relative_humidity_2m":70,"wind_speed_10m":9.5},"daily":{"time":["2026-12-25","2026-12-26"],"weather_code":[61,0],"temperature_2m_max":[24.0,null],"temperature_2m_min":[17.0,16.0],"sunrise":["2026-12-25T05:33","x"],"sunset":["2026-12-25T19:20","x"]}}"#);
++        assert_eq!((d.feels_c, d.humidity, d.wind_kmh), (Some(14.2), Some(70), Some(9.5)));
++        assert_eq!(d.days.len(), 1, "a day without a temperature is left out");
++        assert_eq!((d.days[0].sunrise.as_str(), d.days[0].rain_pct), ("2026-12-25T05:33", None));
++        assert!(d.hours.is_empty());
++        assert_eq!(parse_details("<html>"), Details::default());
++    }
++
+     #[test]
+     fn broken_forecasts_are_errors() {
+         assert!(parse_current(r#"{"latitude":1}"#).is_err());
+@@ -479,10 +560,7 @@ mod tests {
+         assert_eq!(percent_encode("New York"), "New%20York");
+         assert_eq!(percent_encode("a&b=c"), "a%26b%3Dc");
+         assert_eq!(geocode_url("  Şanlıurfa "), "https://geocoding-api.open-meteo.com/v1/search?name=%C5%9Eanl%C4%B1urfa&count=1&language=en&format=json");
+-        assert_eq!(
+-            forecast_url(39.75, 39.5),
+-            "https://api.open-meteo.com/v1/forecast?latitude=39.7500&longitude=39.5000&current=temperature_2m,weather_code,is_day&timezone=auto"
+-        );
++        assert!(forecast_url(39.75, 39.5).starts_with("https://api.open-meteo.com/v1/forecast?latitude=39.7500&longitude=39.5000&current=temperature_2m,weather_code,is_day,"));
+         assert_eq!(split_https("https://api.open-meteo.com/v1/forecast?x=1"), Some(("api.open-meteo.com", "/v1/forecast?x=1")));
+         assert_eq!(split_https("http://api.open-meteo.com/v1"), None);
+     }
+diff --git a/crates/rf-win/src/weather_location.rs b/crates/rf-win/src/weather_location.rs
+index 87ee3330307050de356faa812f9c7ace1dd57050..2d179768b337b8e32e72e21d50f985ff2ead24a6 100644
+--- a/crates/rf-win/src/weather_location.rs
++++ b/crates/rf-win/src/weather_location.rs
+@@ -228,11 +228,12 @@ pub struct LocatedWeather {
+     switch: bool,
+     /// The place the last forecast was for (rounded), to tell a move from a repeat. Cleared when the city was used.
+     held: Option<Position>,
++    details: Option<weather::Details>,
+ }
+ 
+ impl LocatedWeather {
+     pub fn new(city: &str, use_location: bool) -> LocatedWeather {
+-        LocatedWeather { feed: WeatherFeed::new(city), switch: use_location, held: None }
++        LocatedWeather { feed: WeatherFeed::new(city), switch: use_location, held: None, details: None }
+     }
+ 
+     /// Whether a refresh could ask anything at all. With neither the switch nor a city it cannot, and makes no request.
+@@ -240,6 +241,11 @@ impl LocatedWeather {
+         self.switch || self.feed.active()
+     }
+ 
++    /// The details of the last forecast that was read.
++    pub fn details(&self) -> Option<&weather::Details> {
++        self.details.as_ref()
++    }
++
+     /// One refresh with the given position source and HTTP (so a test can count what is asked). Never returns an error: the outcome says
+     /// how it ended and so how soon to try again.
+     pub fn refresh_with(&mut self, source: &mut dyn PositionSource, get: &mut dyn FnMut(&str) -> anyhow::Result<String>) -> Outcome {
+@@ -256,7 +262,11 @@ impl LocatedWeather {
+                     log::debug!("weather: the place of the forecast changed");
+                 }
+                 self.held = Some(p);
+-                let result = get(&forecast_url_for(p)).and_then(|body| weather::parse_current(&body));
++                let result = get(&forecast_url_for(p)).and_then(|body| {
++                    let now = weather::parse_current(&body)?;
++                    self.details = Some(weather::parse_details(&body));
++                    Ok(now)
++                });
+                 match result {
+                     Ok(o) => Outcome::Weather(o),
+                     Err(e) => {
+@@ -268,6 +278,7 @@ impl LocatedWeather {
+             Route::City => {
+                 self.held = None;
+                 let result = self.feed.refresh_with(get);
++                self.details = self.feed.details().cloned();
+                 match &result {
+                     Ok(None) => log::info!("weather: no place named {:?}", self.feed.city()),
+                     Err(e) => log::warn!("weather: {e:#}"),
