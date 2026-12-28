@@ -1,0 +1,108 @@
+# Rebuilds rustyfiles with the weather bubble whenever its author publishes a new version, and releases it here.
+# Your installed copy updates itself from this repository's releases.
+name: Update my rustyfiles
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    paths: [weather-bubble.patch]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: https://github.com/gelenmedya/rustyfiles
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+    steps:
+      - name: Pick the version to build
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tags=$(git ls-remote --tags --refs "$UPSTREAM" 'v*' | sed 's#.*refs/tags/##')
+          stable=$(echo "$tags" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          beta=$(echo "$tags" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$' | sort -V | tail -1)
+          # the newest stable release; until there is one from 1.3.5 on (the bubble needs that code), the newest beta
+          if [ "$(printf 'v1.3.5\n%s\n' "$stable" | sort -V | head -1)" = "v1.3.5" ]; then tag=$stable; else tag=$beta; fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag is already built"
+          else
+            echo "building $tag"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Keep line endings as they are
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          path: mine
+      - uses: actions/checkout@v4
+        with:
+          repository: gelenmedya/rustyfiles
+          ref: ${{ needs.check.outputs.tag }}
+          fetch-depth: 0
+          path: src
+      - name: Add the weather bubble
+        working-directory: src
+        shell: bash
+        run: git apply --3way ../mine/weather-bubble.patch
+      - name: Build
+        working-directory: src
+        env:
+          RUSTYFILES_UPDATE_REPO: https://github.com/${{ github.repository }}
+        run: |
+          rustup update stable
+          rustup default stable
+          cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
+      - name: Collect files
+        working-directory: src
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory publish, launcher | Out-Null
+          $a = 'target/release'
+          Copy-Item "$a/rustyfiles.exe", "$a/directlook.exe", "$a/rustyfiles-shellguard.exe", "$a/rustyfiles-elevated.exe", "$a/rustyfiles_dialog.dll", LICENSE publish
+          Copy-Item "$a/rustyfiles-launcher.exe" launcher
+      - name: Install the packer
+        run: dotnet tool install -g vpk --version 1.2.161
+      - name: Previous release (for small updates)
+        working-directory: src
+        continue-on-error: true
+        shell: bash
+        run: vpk download github --repoUrl "https://github.com/$GITHUB_REPOSITORY" --token "$GH_TOKEN" --pre
+      - name: Pack
+        working-directory: src
+        shell: pwsh
+        run: |
+          $v = $env:TAG.TrimStart('v')
+          $sign = "powershell -NoProfile -ExecutionPolicy Bypass -File $PWD/scripts/vpk-sign.ps1 $PWD/launcher/rustyfiles-launcher.exe {{file}}"
+          vpk pack -u rustyfiles -v $v -p publish -e rustyfiles.exe --packTitle rustyfiles --packAuthors "Özer Güzel" -i crates/rf-app/assets/rustyfiles.ico -s crates/rf-app/assets/splash.gif --splashProgressColor "#ff6a1a" --signParallel 1 --signTemplate $sign
+      - name: Publish
+        working-directory: src
+        shell: pwsh
+        run: |
+          $v = $env:TAG.TrimStart('v')
+          $pre = if ($v.Contains('-')) { '--pre' } else { '--publish' }
+          vpk upload github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN $pre --releaseName "rustyfiles $v" --tag $env:TAG
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($v.Contains('-')) { gh release edit $env:TAG --repo $env:GITHUB_REPOSITORY --draft=false --prerelease }
